@@ -361,6 +361,9 @@ function collectTimelineItems(parsed: ParsedForWrite, script: string): TimelineI
   }
 
   rawItems.sort((a, b) => a.site - b.site || a.order - b.order);
+  if (!plainDefaults) {
+    rawItems.push({ kind: "inspect", site: Infinity, order: 0, method: "totalDuration" });
+  }
   return rawItems.map((item, seq) => ({ ...item, seq }));
 }
 

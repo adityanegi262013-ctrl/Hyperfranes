@@ -1164,6 +1164,25 @@ window.__timelines = { main: tl };`),
     expect(extractScript(repeating.serialize())).toContain("#title");
   });
 
+  it("keeps the last tween of a repeating timeline, which sets the length of each pass", async () => {
+    const film = (config: string) => `<div data-hf-id="hf-root" data-composition-id="main">
+  <h1 id="title" data-hf-id="hf-t">Title</h1>
+  <p id="sub" data-hf-id="hf-s">Sub</p>
+</div>
+<script>const tl = gsap.timeline(${config});
+tl.from("#sub", { opacity: 0, duration: 1 }, 0);
+tl.from("#title", { opacity: 0, duration: 1 }, 4);
+window.__timelines = { main: tl };</script>`;
+
+    const repeating = await openComposition(film("{ paused: true, repeat: 2 }"));
+    repeating.removeElement("hf-t");
+    expect(extractScript(repeating.serialize())).toContain("#title");
+
+    const once = await openComposition(film("{ paused: true }"));
+    once.removeElement("hf-t");
+    expect(extractScript(once.serialize())).not.toContain("#title");
+  });
+
   it("removes top-level DOM-id tween even when a sub-composition with its own script uses the same id", async () => {
     const film = `<div data-hf-id="hf-root" data-composition-id="main">
   <h1 id="title" data-hf-id="hf-t">Main Title</h1>
