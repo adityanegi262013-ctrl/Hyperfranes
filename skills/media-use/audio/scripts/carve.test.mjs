@@ -482,6 +482,27 @@ test("a trimmed or sped-up voice is carved where it plays, not where its file sp
     assertSpan(carvedSpan('data-media-start="4" data-playback-rate="2"'), 1, 2);
   }));
 
+test("a voice over a later pass of a looping bed is carved", () =>
+  inTempDir((dir) => {
+    assert.equal(tone(join(dir, "bed.wav"), 3, 220).status, 0);
+    assert.equal(tone(join(dir, "narration.wav"), 1, 1000).status, 0);
+    for (const length of ['data-duration="10"', ""]) {
+      writeFileSync(
+        join(dir, "index.html"),
+        `<audio id="music-bed" src="bed.wav" data-start="0" ${length} loop></audio>\n` +
+          `<audio id="narration" src="narration.wav" data-start="7"></audio>\n`,
+      );
+      const run = runCarve(dir);
+      assert.equal(run.status, 0, run.stderr);
+      const written = readFileSync(join(dir, "index.html"), "utf8");
+      const automation = written.match(/data-automation="([^"]*)"/)[1].replaceAll("&quot;", '"');
+      const deep = JSON.parse(automation)
+        .lanes.flatMap((lane) => lane.points)
+        .filter((point) => point.v < -9);
+      assert.ok(Math.abs(Math.min(...deep.map((p) => p.t)) - 7) < 0.3, automation);
+    }
+  }));
+
 test("speech past a trimmed bed's duration does not skew the carved EQ bands", () =>
   inTempDir((dir) => {
     assert.equal(tone(join(dir, "bed.wav"), 8, 220).status, 0);

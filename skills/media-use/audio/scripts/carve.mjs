@@ -229,6 +229,17 @@ const playedAudio = (path, tag) =>
     carveApi.readClipClock((name) => unescapeAttr(attrOf(tag, name) ?? "")),
   );
 
+/** A looping bed repeats for its data-duration, or as far as the voices reach when it has none. */
+function loopedBed(samples, tag, voices) {
+  if (attrOf(tag, "loop") === null || samples.length === 0) return samples;
+  const voicesEnd = Math.max(
+    ...voices.map((v) => v.offsetSeconds + v.samples.length / SAMPLE_RATE),
+  );
+  const seconds = Number(attrOf(tag, "data-duration")) || voicesEnd;
+  const length = Math.max(samples.length, Math.ceil(seconds * SAMPLE_RATE));
+  return Float32Array.from({ length }, (_, i) => samples[i % samples.length]);
+}
+
 /** Mono float PCM for one media file, via ffmpeg reading that file alone. */
 function decode(path) {
   const format = probeFormat(path);
@@ -641,21 +652,20 @@ async function main() {
   }
   // The bed as it plays: its length bounds the speech worth carving, and the duck
   // compares against it ("how far over the speech is this bed" needs both).
-  const bed = playedAudio(bedPath, bedTag);
   const bedStart = startOf(bedTag);
+  const playedVoices = voices.map((v, i) => ({
+    samples: playedAudio(voicePaths[i], v.tag),
+    offsetSeconds: startOf(v.tag) - bedStart,
+  }));
+  const bed = loopedBed(playedAudio(bedPath, bedTag), bedTag, playedVoices);
   const bedDuration = bed.length / SAMPLE_RATE;
-  const overlappingVoices = voices
-    .map((v, i) => ({
-      samples: playedAudio(voicePaths[i], v.tag),
-      offsetSeconds: startOf(v.tag) - bedStart,
-    }))
-    .filter(
-      ({ samples, offsetSeconds }) =>
-        samples.length > 0 &&
-        bedDuration > 0 &&
-        offsetSeconds < bedDuration &&
-        offsetSeconds + samples.length / SAMPLE_RATE > 0,
-    );
+  const overlappingVoices = playedVoices.filter(
+    ({ samples, offsetSeconds }) =>
+      samples.length > 0 &&
+      bedDuration > 0 &&
+      offsetSeconds < bedDuration &&
+      offsetSeconds + samples.length / SAMPLE_RATE > 0,
+  );
   if (overlappingVoices.length === 0) {
     fail("the voices do not overlap the bed, so there is nothing to carve");
   }
